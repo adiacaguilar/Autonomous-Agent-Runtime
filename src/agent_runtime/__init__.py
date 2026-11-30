@@ -11,6 +11,7 @@ from agent_runtime.errors import (
 )
 from agent_runtime.events import Event, EventSink, InMemorySink, JsonlSink
 from agent_runtime.lifecycle import Lifecycle, RunState
+from agent_runtime.policies.llm import ChatFn, LLMPolicy, PolicyOutputError, parse_action
 from agent_runtime.policy import (
     Action,
     CallTool,
@@ -23,7 +24,7 @@ from agent_runtime.policy import (
 from agent_runtime.runtime import AgentRuntime, CancellationToken, FailureReason, RunResult
 from agent_runtime.tools import Tool, ToolRegistry, ToolResult
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # Library etiquette: emit nothing unless the host application configures logging.
 logging.getLogger(__name__).addHandler(logging.NullHandler())
@@ -34,6 +35,7 @@ __all__ = [
     "AgentRuntimeError",
     "CallTool",
     "CancellationToken",
+    "ChatFn",
     "Event",
     "EventSink",
     "FailureReason",
@@ -41,9 +43,11 @@ __all__ = [
     "InMemorySink",
     "InvalidTransitionError",
     "JsonlSink",
+    "LLMPolicy",
     "Lifecycle",
     "Observation",
     "Policy",
+    "PolicyOutputError",
     "RunContext",
     "RunResult",
     "RunState",
@@ -55,4 +59,5 @@ __all__ = [
     "ToolRegistry",
     "ToolResult",
     "__version__",
+    "parse_action",
 ]

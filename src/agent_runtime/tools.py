@@ -8,6 +8,7 @@ failure is converted into a ToolResult rather than propagating into the run loop
 from __future__ import annotations
 
 import re
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -36,6 +37,7 @@ class Tool[A: BaseModel]:
     description: str
     args_model: type[A]
     handler: Callable[[A], Any]
+    timeout_s: float | None = None
 
 
 class ToolRegistry:
@@ -49,16 +51,24 @@ class ToolRegistry:
             )
         if tool.name in self._tools:
             raise ToolRegistrationError(f"tool {tool.name!r} is already registered")
+        if tool.timeout_s is not None and tool.timeout_s <= 0:
+            raise ToolRegistrationError(f"tool {tool.name!r}: timeout_s must be positive")
         self._tools[tool.name] = tool
         return tool
 
     def tool(
-        self, name: str, args_model: type[ArgsT], description: str = ""
+        self,
+        name: str,
+        args_model: type[ArgsT],
+        description: str = "",
+        *,
+        timeout_s: float | None = None,
     ) -> Callable[[Callable[[ArgsT], Any]], Callable[[ArgsT], Any]]:
         """Decorator form of :meth:`register`."""
 
         def decorator(fn: Callable[[ArgsT], Any]) -> Callable[[ArgsT], Any]:
-            self.register(Tool(name, description or (fn.__doc__ or "").strip(), args_model, fn))
+            doc = description or (fn.__doc__ or "").strip()
+            self.register(Tool(name, doc, args_model, fn, timeout_s))
             return fn
 
         return decorator
@@ -92,7 +102,29 @@ class ToolRegistry:
             args = tool.args_model.model_validate(dict(raw_args))
         except ValidationError as exc:
             return ToolResult(ok=False, error=f"invalid arguments: {exc.error_count()} error(s)")
-        try:
-            return ToolResult(ok=True, output=tool.handler(args))
-        except Exception as exc:  # noqa: BLE001 - tool failures are data, not crashes
-            return ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
+        if tool.timeout_s is None:
+            return _call(tool.handler, args)
+        return _call_with_timeout(tool.handler, args, tool.timeout_s)
+
+
+def _call(handler: Callable[[Any], Any], args: Any) -> ToolResult:
+    try:
+        return ToolResult(ok=True, output=handler(args))
+    except Exception as exc:  # noqa: BLE001 - tool failures are data, not crashes
+        return ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
+
+
+def _call_with_timeout(handler: Callable[[Any], Any], args: Any, timeout_s: float) -> ToolResult:
+    """Run ``handler`` in a daemon thread and stop *waiting* after ``timeout_s``.
+
+    Python cannot kill a thread: a timed-out handler keeps running in the background until it
+    returns. A daemon thread is used so a hung tool can never block interpreter exit.
+    True pre-emption requires out-of-process execution (see ROADMAP).
+    """
+    box: list[ToolResult] = []
+    worker = threading.Thread(target=lambda: box.append(_call(handler, args)), daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if worker.is_alive() or not box:
+        return ToolResult(ok=False, error=f"TimeoutError: tool exceeded {timeout_s}s")
+    return box[0]

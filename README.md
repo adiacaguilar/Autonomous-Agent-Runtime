@@ -7,9 +7,9 @@
 agent system that must be correct regardless of how smart the model is: lifecycle, budgets,
 tool-argument validation, failure containment, cancellation and an auditable event trail.
 
-> **Status: pre-alpha (v0.1.0).** The execution kernel described below is implemented and tested.
-> There is no model integration yet; policies are pluggable and a deterministic `ScriptedPolicy`
-> is provided. See [Implementation status](#implementation-status).
+> **Status: pre-alpha (v0.2.0).** The execution kernel, an LLM-backed policy and per-tool timeouts are
+> implemented and tested, and verified live with a local model through Unified-AI-Platform. Tools still
+> run in-process (no sandbox). See [Implementation status](#implementation-status).
 
 ## The engineering problem
 
@@ -33,6 +33,9 @@ its output is untrusted, so the loop around it must guarantee properties the mod
 - **Pluggable policies** — anything with `decide(context) -> CallTool | Finish`; actions parse from untrusted JSON via a discriminated union.
 - **Budgets** — `max_steps`, `max_wall_seconds`, `max_consecutive_tool_errors`, validated and loadable from `AGENT_RUNTIME_*` env vars.
 - **Event sinks** — `InMemorySink`, thread-safe `JsonlSink`; every run emits exactly one `run.finished`.
+- **`LLMPolicy`**: any chat model as a policy, via a JSON action protocol that works with small local models. Invalid replies get a correction message and bounded retries; tool results are fenced as untrusted data and truncated.
+- **Per-tool timeouts** (`timeout_s`), enforced from a daemon thread so a hung tool can't block the run or process exit.
+- **Unified-AI-Platform adapter**: `router_chat_fn(router, route)` turns a model router (retries, fallback, circuit breakers) into a `ChatFn`.
 - **Structured JSON logging** and a small CLI.
 
 ## Implementation status
@@ -45,8 +48,10 @@ its output is untrusted, so the loop around it must guarantee properties the mod
 | Cancellation | ✅ Implemented, tested |
 | Event log (memory, JSONL) | ✅ Implemented, tested (incl. concurrent writers) |
 | CLI (`demo`, `tools`) | ✅ Implemented, e2e-tested |
-| LLM-backed policy | ⏳ Planned — will consume [Unified-AI-Platform](https://github.com/adiacaguilar/Unified-AI-Platform) |
-| Pre-emptive per-tool timeouts / sandboxed tool execution | ⏳ Planned |
+| LLM-backed policy (`LLMPolicy`) | ✅ Implemented, tested, verified live (see below) |
+| Unified-AI-Platform integration | ✅ Implemented; cross-repo contract test against a real `Router` |
+| Per-tool timeouts (caller stops waiting) | ✅ Implemented, tested |
+| Out-of-process sandboxed tool execution (true pre-emption) | ⏳ Planned |
 | Async run loop, persistence & resume | ⏳ Planned |
 
 ## Architecture
@@ -67,7 +72,7 @@ Full design, data flow, interfaces and security boundaries: **[ARCHITECTURE.md](
 
 ## Technology stack
 
-Python 3.12+ · Pydantic v2 (validation) · stdlib only otherwise · uv · Ruff · mypy (strict) · pytest · GitHub Actions · CodeQL
+Python 3.12+ · Pydantic v2 (validation) · stdlib only otherwise (Unified-AI-Platform optional) · uv · Ruff · mypy (strict) · pytest · GitHub Actions · CodeQL
 
 ## Installation
 
@@ -116,6 +121,24 @@ assert result.succeeded and result.output == 4
 
 `uv run python examples/scripted_agent.py` runs this and prints the event trail.
 
+### A real LLM agent
+
+`examples/llm_agent_live.py` connects `LLMPolicy` to a local model through Unified-AI-Platform and
+gives it a population-lookup tool and a calculator. Actual run on 2026-11-30 (LM Studio,
+`qwen3.6-35b-a3b-mlx`):
+
+```text
+step 1: population({'city': 'gothenburg'}) -> 610000
+step 2: population({'city': 'malmo'}) -> 360000
+step 3: population({'city': 'stockholm'}) -> 990000
+step 4: calculator({'expression': '(610000 + 360000) / 990000 * 100'}) -> 97.97979797979798
+
+state=succeeded steps=5 output=98.0
+model calls=5 format errors=0
+```
+
+This is a single run on one model, shown to demonstrate the integration. It is not a benchmark.
+
 ## Testing
 
 ```bash
@@ -138,10 +161,10 @@ See [ROADMAP.md](ROADMAP.md).
 
 ## Known limitations
 
-- Tool calls are synchronous; a single slow tool can overrun the wall-clock budget by its own duration.
+- Without `timeout_s`, a slow tool can overrun the wall-clock budget by its own duration. With it, the runtime stops waiting, but the tool's thread keeps running in the background (Python can't kill threads).
 - Tools run in-process with the runtime's privileges — there is **no sandbox**. Only register trusted code.
 - No persistence: a run cannot be resumed after process exit.
-- `ScriptedPolicy` is the only bundled policy.
+- `LLMPolicy` re-sends the full history each step (no summarisation), so long runs grow the prompt linearly.
 
 ## Part of a portfolio
 

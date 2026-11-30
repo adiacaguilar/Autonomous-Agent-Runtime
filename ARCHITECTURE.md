@@ -1,6 +1,6 @@
 # Architecture — Autonomous Agent Runtime
 
-> Describes the implementation at **v0.1.0**. Sections marked *Planned* are not implemented.
+> Describes the implementation at **v0.2.0**. Sections marked *Planned* are not implemented.
 
 ## 1. Purpose and scope
 
@@ -20,7 +20,7 @@ flowchart TB
         Reg --> Tools[Tool handlers]
         RT --> Sink[(EventSink)]
     end
-    Pol -. planned .-> UAP[Unified-AI-Platform<br/>model router]
+    Pol -->|ChatFn| UAP[Unified-AI-Platform<br/>model router]
     Sink -. consumed by .-> ASR[AI-Safety-Reliability-Framework<br/>evaluation]
 ```
 
@@ -34,6 +34,8 @@ flowchart TB
 | `policy.py` | Action contract (discriminated union), run context, deterministic scripted policy | `CallTool`, `Finish`, `Policy`, `RunContext` |
 | `runtime.py` | The run loop and its invariants | `AgentRuntime`, `RunResult`, `FailureReason`, `CancellationToken` |
 | `events.py` | Event schema and sinks | `Event`, `EventSink`, `InMemorySink`, `JsonlSink` |
+| `policies/llm.py` | LLM-backed policy: prompt construction, action parsing, correction retries | `LLMPolicy`, `ChatFn`, `parse_action`, `PolicyOutputError` |
+| `integrations/unified_ai.py` | Adapter from a Unified-AI `Router` to `ChatFn` (lazy import) | `router_chat_fn` |
 | `logging_config.py` | JSON-lines log formatter | `JsonFormatter`, `configure_logging` |
 | `cli.py` | `agent-runtime demo | tools` | — |
 
@@ -114,13 +116,38 @@ Event types: `run.started`, `tool.called`, `tool.completed`, `agent.finished`, `
 5. Cancellation is observed before every decision.
 6. Exactly one `run.finished` event, and it is last.
 
+## 7b. LLMPolicy decision (v0.2.0)
+
+```mermaid
+sequenceDiagram
+    participant R as AgentRuntime
+    participant P as LLMPolicy
+    participant M as ChatFn (model)
+    R->>P: decide(RunContext)
+    P->>P: messages = system(tools JSON + protocol) + task + history (tool results fenced)
+    loop attempt ≤ 1 + max_format_retries
+        P->>M: messages
+        M-->>P: reply text
+        alt parses as CallTool / Finish
+            P-->>R: action
+        else invalid
+            P->>P: append reply + correction message
+        end
+    end
+    P-->>R: raise PolicyOutputError → FAILED/policy_error
+```
+
+Format retries are model calls *within one step*; they do not consume `max_steps`, but they do
+consume wall-clock time, which is still bounded by `max_wall_seconds` between steps.
+
 ## 8. Security boundaries
 
 | Boundary | Trust | Control |
 |---|---|---|
 | Policy output → runtime | **Untrusted** (model-generated) | Discriminated-union parsing; unknown fields rejected |
 | Tool args → handler | **Untrusted** | Per-tool Pydantic model validated before the handler runs |
-| Tool handler → host | **Trusted code, same process** | None. No sandbox; handlers run with full process privileges |
+| Tool handler → host | **Trusted code, same process** | Optional `timeout_s` (caller stops waiting; the thread is daemonised). No sandbox; handlers run with full process privileges |
+| Tool results → model | **Untrusted** (may contain injected instructions) | Fenced in `<tool_result>` and labelled untrusted in the prompt; truncated. This reduces but does not prevent indirect prompt injection; budgets limit the blast radius |
 | Events / logs → storage | May be read by operators | Argument *values* are never logged — only key names |
 | Environment → config | Operator-controlled | Strict validation; typos in variable names are errors |
 
@@ -132,7 +159,7 @@ Event types: `run.started`, `tool.called`, `tool.completed`, `agent.finished`, `
 
 ## 10. Known limitations and planned work
 
-- *Planned:* pre-emptive tool timeouts (worker thread/process), process-level tool sandboxing, async loop, run persistence/resume, LLM policy adapter using the Unified-AI-Platform `ChatModel` contract.
-- Synchronous tools can overrun the wall-clock budget by their own duration.
+- *Planned:* out-of-process tool execution with resource limits (true pre-emption), async loop, run persistence/resume, native tool-calling policy.
+- Tools without `timeout_s` can overrun the wall-clock budget by their own duration.
 
 Design decisions are recorded in [`docs/design-decisions/`](docs/design-decisions/).
