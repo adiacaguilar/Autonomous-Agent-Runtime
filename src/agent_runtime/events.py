@@ -20,7 +20,8 @@ class Event(BaseModel):
 
 
 class EventSink(Protocol):
-    def emit(self, event: Event) -> None: ...
+    def emit(self, event: Event) -> None:
+        """Persist or forward one event. Must not raise for well-formed events."""
 
 
 class InMemorySink:

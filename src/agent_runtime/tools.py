@@ -10,13 +10,17 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
 from agent_runtime.errors import ToolNotFoundError, ToolRegistrationError
 
 TOOL_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+# Classic TypeVar rather than PEP 695 method scopes: CodeQL mis-reports PEP 695 type
+# parameters captured by closures as uninitialised locals (py/uninitialized-local-variable).
+ArgsT = TypeVar("ArgsT", bound=BaseModel)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +42,7 @@ class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, Tool[Any]] = {}
 
-    def register[A: BaseModel](self, tool: Tool[A]) -> Tool[A]:
+    def register(self, tool: Tool[ArgsT]) -> Tool[ArgsT]:
         if not TOOL_NAME_PATTERN.fullmatch(tool.name):
             raise ToolRegistrationError(
                 f"invalid tool name {tool.name!r}: must match {TOOL_NAME_PATTERN.pattern}"
@@ -48,12 +52,12 @@ class ToolRegistry:
         self._tools[tool.name] = tool
         return tool
 
-    def tool[A: BaseModel](
-        self, name: str, args_model: type[A], description: str = ""
-    ) -> Callable[[Callable[[A], Any]], Callable[[A], Any]]:
+    def tool(
+        self, name: str, args_model: type[ArgsT], description: str = ""
+    ) -> Callable[[Callable[[ArgsT], Any]], Callable[[ArgsT], Any]]:
         """Decorator form of :meth:`register`."""
 
-        def decorator(fn: Callable[[A], Any]) -> Callable[[A], Any]:
+        def decorator(fn: Callable[[ArgsT], Any]) -> Callable[[ArgsT], Any]:
             self.register(Tool(name, description or (fn.__doc__ or "").strip(), args_model, fn))
             return fn
 

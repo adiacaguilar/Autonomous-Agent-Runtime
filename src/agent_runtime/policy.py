@@ -55,7 +55,8 @@ class RunContext:
 
 
 class Policy(Protocol):
-    def decide(self, context: RunContext) -> CallTool | Finish: ...
+    def decide(self, context: RunContext) -> CallTool | Finish:
+        """Return the next action for this run. May raise; the runtime contains it."""
 
 
 class ScriptedPolicy:
