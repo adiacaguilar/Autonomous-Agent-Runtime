@@ -7,12 +7,13 @@ Status legend: ✅ done · 🔜 next · ⏳ later. Items move only when implemen
 - ✅ CI: format, lint, strict typing, tests (3.12/3.13), build smoke test, pip-audit, dependency review, CodeQL
 - ✅ Architecture documentation and ADRs
 
-## Phase 2 — Real agents 🔜
-- LLM-backed policy adapter consuming the Unified-AI-Platform `ChatModel` contract
-- Pre-emptive per-tool timeouts
-- Run persistence and resume from the event log
+## Phase 2 — Real agents ✅ (v0.2.0)
+- ✅ `LLMPolicy` with a JSON action protocol, correction retries and untrusted-output fencing
+- ✅ Unified-AI-Platform adapter; cross-repo contract test; verified live with a local model
+- ✅ Per-tool timeouts
 
-## Phase 3 — Isolation and scale ⏳
-- Out-of-process tool execution with resource limits
-- Async run loop; concurrent tool calls where safe
-- OpenTelemetry trace export
+## Phase 3 — Isolation and scale 🔜
+- Out-of-process tool execution with CPU/memory/time limits (true pre-emption)
+- Run persistence and replay from the event log
+- Native tool-calling policy (Unified-AI-Platform `ToolSpec`)
+- Async run loop; OpenTelemetry trace export

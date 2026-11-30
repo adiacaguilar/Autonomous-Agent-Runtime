@@ -1,6 +1,6 @@
 [project]
 name = "autonomous-agent-runtime"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deterministic, budgeted execution runtime for tool-using AI agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -30,7 +30,11 @@ dev = [
     "coverage>=7.10",
     "pytest-cov>=6.0",
     "ruff>=0.8",
+    "unified-ai-platform",
 ]
+
+[tool.uv.sources]
+unified-ai-platform = { git = "https://github.com/adiacaguilar/Unified-AI-Platform", rev = "3aca556d42a34a001fc3365bc7a377b92ede2d73" }
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -68,6 +72,11 @@ files = ["src", "tests", "examples"]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 xfail_strict = true
+filterwarnings = [
+    "error",
+    # starlette.testclient deprecation about its own httpx usage; not actionable by this project
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 
 [tool.coverage.run]
 branch = true
