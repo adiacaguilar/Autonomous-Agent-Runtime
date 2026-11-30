@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). SemVer; pre-1.0 minor versions may break APIs.
 
+## [0.3.0] - 2026-11-30
+### Added
+- `agent_runtime.sandbox`: `sandboxed`, `SandboxLimits`, `SandboxError`.
+- `examples/sandboxed_agent.py`.
+### Development
+- `unified-ai-platform` dev dependency pinned to the `v0.2.0` release tag.
+
 ## [0.2.0] - 2026-11-30
 ### Added
 - `LLMPolicy`, `ChatFn`, `parse_action`, `PolicyOutputError` (`agent_runtime.policies`).

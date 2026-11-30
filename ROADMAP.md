@@ -12,8 +12,11 @@ Status legend: ✅ done · 🔜 next · ⏳ later. Items move only when implemen
 - ✅ Unified-AI-Platform adapter; cross-repo contract test; verified live with a local model
 - ✅ Per-tool timeouts
 
-## Phase 3 — Isolation and scale 🔜
-- Out-of-process tool execution with CPU/memory/time limits (true pre-emption)
+## Phase 3 — Isolation ✅ (v0.3.0)
+- ✅ Out-of-process tool execution with CPU/memory/file limits and kill-on-timeout (true pre-emption)
+
+## Future (unscheduled)
+- Container/VM isolation for untrusted tools
 - Run persistence and replay from the event log
 - Native tool-calling policy (Unified-AI-Platform `ToolSpec`)
 - Async run loop; OpenTelemetry trace export

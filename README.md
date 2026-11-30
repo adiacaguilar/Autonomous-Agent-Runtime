@@ -7,9 +7,9 @@
 agent system that must be correct regardless of how smart the model is: lifecycle, budgets,
 tool-argument validation, failure containment, cancellation and an auditable event trail.
 
-> **Status: pre-alpha (v0.2.0).** The execution kernel, an LLM-backed policy and per-tool timeouts are
-> implemented and tested, and verified live with a local model through Unified-AI-Platform. Tools still
-> run in-process (no sandbox). See [Implementation status](#implementation-status).
+> **Status: pre-alpha (v0.3.0).** The execution kernel, an LLM-backed policy, per-tool timeouts and
+> out-of-process sandboxed tools with kernel resource limits are implemented and tested. The LLM policy
+> was verified live with a local model through Unified-AI-Platform. See [Implementation status](#implementation-status).
 
 ## The engineering problem
 
@@ -35,6 +35,7 @@ its output is untrusted, so the loop around it must guarantee properties the mod
 - **Event sinks** — `InMemorySink`, thread-safe `JsonlSink`; every run emits exactly one `run.finished`.
 - **`LLMPolicy`**: any chat model as a policy, via a JSON action protocol that works with small local models. Invalid replies get a correction message and bounded retries; tool results are fenced as untrusted data and truncated.
 - **Per-tool timeouts** (`timeout_s`), enforced from a daemon thread so a hung tool can't block the run or process exit.
+- **Sandboxed tools**: `sandboxed("pkg.mod:fn", SandboxLimits(...))` runs a tool in a fresh `python -I` process under CPU, memory, open-file and file-size limits, with a minimal environment and a JSON-only channel. The process is **killed** at the wall-clock limit.
 - **Unified-AI-Platform adapter**: `router_chat_fn(router, route)` turns a model router (retries, fallback, circuit breakers) into a `ChatFn`.
 - **Structured JSON logging** and a small CLI.
 
@@ -51,7 +52,7 @@ its output is untrusted, so the loop around it must guarantee properties the mod
 | LLM-backed policy (`LLMPolicy`) | ✅ Implemented, tested, verified live (see below) |
 | Unified-AI-Platform integration | ✅ Implemented; cross-repo contract test against a real `Router` |
 | Per-tool timeouts (caller stops waiting) | ✅ Implemented, tested |
-| Out-of-process sandboxed tool execution (true pre-emption) | ⏳ Planned |
+| Out-of-process sandboxed tools (kill on timeout, rlimits) | ✅ Implemented, tested with real processes (memory limit on Linux) |
 | Async run loop, persistence & resume | ⏳ Planned |
 
 ## Architecture
@@ -121,6 +122,19 @@ assert result.succeeded and result.output == 4
 
 `uv run python examples/scripted_agent.py` runs this and prints the event trail.
 
+### Sandboxed tools
+
+`uv run python examples/sandboxed_agent.py`:
+
+```text
+step 1: word_stats -> {'words': 8, 'unique': 7}
+step 2: runaway -> TimeoutError: sandboxed tool killed after 1.0s
+state=succeeded in 1.1s; runaway tool killed, run continued
+```
+
+The sandbox is a *resource* boundary, not a security boundary against hostile native code: there is
+no filesystem, network or syscall isolation. Use containers or VMs for untrusted code.
+
 ### A real LLM agent
 
 `examples/llm_agent_live.py` connects `LLMPolicy` to a local model through Unified-AI-Platform and
@@ -162,7 +176,7 @@ See [ROADMAP.md](ROADMAP.md).
 ## Known limitations
 
 - Without `timeout_s`, a slow tool can overrun the wall-clock budget by its own duration. With it, the runtime stops waiting, but the tool's thread keeps running in the background (Python can't kill threads).
-- Tools run in-process with the runtime's privileges — there is **no sandbox**. Only register trusted code.
+- In-process tools run with the runtime's privileges. Sandboxed tools add resource limits and pre-emption, but no filesystem or network isolation. POSIX only, and macOS does not enforce the memory limit.
 - No persistence: a run cannot be resumed after process exit.
 - `LLMPolicy` re-sends the full history each step (no summarisation), so long runs grow the prompt linearly.
 

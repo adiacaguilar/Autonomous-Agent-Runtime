@@ -1,6 +1,6 @@
 # Architecture — Autonomous Agent Runtime
 
-> Describes the implementation at **v0.2.0**. Sections marked *Planned* are not implemented.
+> Describes the implementation at **v0.3.0**. Sections marked *Planned* are not implemented.
 
 ## 1. Purpose and scope
 
@@ -36,6 +36,7 @@ flowchart TB
 | `events.py` | Event schema and sinks | `Event`, `EventSink`, `InMemorySink`, `JsonlSink` |
 | `policies/llm.py` | LLM-backed policy: prompt construction, action parsing, correction retries | `LLMPolicy`, `ChatFn`, `parse_action`, `PolicyOutputError` |
 | `integrations/unified_ai.py` | Adapter from a Unified-AI `Router` to `ChatFn` (lazy import) | `router_chat_fn` |
+| `sandbox.py`, `_sandbox_worker.py` | Out-of-process tool execution with resource limits | `sandboxed`, `SandboxLimits`, `SandboxError` |
 | `logging_config.py` | JSON-lines log formatter | `JsonFormatter`, `configure_logging` |
 | `cli.py` | `agent-runtime demo | tools` | — |
 
@@ -140,6 +141,25 @@ sequenceDiagram
 Format retries are model calls *within one step*; they do not consume `max_steps`, but they do
 consume wall-clock time, which is still bounded by `max_wall_seconds` between steps.
 
+## 7c. Sandboxed tools (v0.3.0)
+
+```mermaid
+sequenceDiagram
+    participant R as ToolRegistry
+    participant H as sandboxed handler
+    participant C as child: python -I -m agent_runtime._sandbox_worker
+    R->>H: handler(validated args)
+    H->>C: spawn (minimal env), JSON on stdin
+    C->>C: setrlimit CPU/AS/NOFILE/FSIZE (soft = hard)
+    C->>C: import target, call fn(args dict)
+    C-->>H: JSON on stdout (size-capped)
+    Note over H,C: wall-clock timeout → process killed → TimeoutError
+    H-->>R: output, or SandboxError / TimeoutError → ToolResult(ok=False)
+```
+
+Limits are set *before* the tool module is imported, so import-time code is constrained too, and
+with soft = hard the tool can't raise them. See ADR 0003.
+
 ## 8. Security boundaries
 
 | Boundary | Trust | Control |
@@ -147,6 +167,7 @@ consume wall-clock time, which is still bounded by `max_wall_seconds` between st
 | Policy output → runtime | **Untrusted** (model-generated) | Discriminated-union parsing; unknown fields rejected |
 | Tool args → handler | **Untrusted** | Per-tool Pydantic model validated before the handler runs |
 | Tool handler → host | **Trusted code, same process** | Optional `timeout_s` (caller stops waiting; the thread is daemonised). No sandbox; handlers run with full process privileges |
+| Sandboxed tool → host | Untrusted *resource* behaviour | Separate process; rlimits; kill at wall-clock limit; minimal env (no inherited secrets); size-capped JSON output. **No** filesystem, network or syscall isolation |
 | Tool results → model | **Untrusted** (may contain injected instructions) | Fenced in `<tool_result>` and labelled untrusted in the prompt; truncated. This reduces but does not prevent indirect prompt injection; budgets limit the blast radius |
 | Events / logs → storage | May be read by operators | Argument *values* are never logged — only key names |
 | Environment → config | Operator-controlled | Strict validation; typos in variable names are errors |
@@ -159,7 +180,7 @@ consume wall-clock time, which is still bounded by `max_wall_seconds` between st
 
 ## 10. Known limitations and planned work
 
-- *Planned:* out-of-process tool execution with resource limits (true pre-emption), async loop, run persistence/resume, native tool-calling policy.
+- *Future:* container/VM isolation for untrusted tools, async loop, run persistence/resume, native tool-calling policy, OpenTelemetry.
 - Tools without `timeout_s` can overrun the wall-clock budget by their own duration.
 
 Design decisions are recorded in [`docs/design-decisions/`](docs/design-decisions/).
