@@ -1,6 +1,6 @@
 [project]
 name = "autonomous-agent-runtime"
-version = "0.2.0"
+version = "0.3.0"
 description = "Deterministic, budgeted execution runtime for tool-using AI agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -34,7 +34,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-unified-ai-platform = { git = "https://github.com/adiacaguilar/Unified-AI-Platform", rev = "3aca556d42a34a001fc3365bc7a377b92ede2d73" }
+unified-ai-platform = { git = "https://github.com/adiacaguilar/Unified-AI-Platform", tag = "v0.2.0" }
 
 [build-system]
 requires = ["hatchling>=1.27"]

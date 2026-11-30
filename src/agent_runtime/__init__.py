@@ -24,7 +24,7 @@ from agent_runtime.policy import (
 from agent_runtime.runtime import AgentRuntime, CancellationToken, FailureReason, RunResult
 from agent_runtime.tools import Tool, ToolRegistry, ToolResult
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Library etiquette: emit nothing unless the host application configures logging.
 logging.getLogger(__name__).addHandler(logging.NullHandler())

@@ -94,7 +94,7 @@ wheels = [
 
 [[package]]
 name = "autonomous-agent-runtime"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
@@ -120,7 +120,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.8" },
-    { name = "unified-ai-platform", git = "https://github.com/adiacaguilar/Unified-AI-Platform?rev=3aca556d42a34a001fc3365bc7a377b92ede2d73" },
+    { name = "unified-ai-platform", git = "https://github.com/adiacaguilar/Unified-AI-Platform?tag=v0.2.0" },
 ]
 
 [[package]]
@@ -713,7 +713,7 @@ wheels = [
 [[package]]
 name = "unified-ai-platform"
 version = "0.2.0"
-source = { git = "https://github.com/adiacaguilar/Unified-AI-Platform?rev=3aca556d42a34a001fc3365bc7a377b92ede2d73#3aca556d42a34a001fc3365bc7a377b92ede2d73" }
+source = { git = "https://github.com/adiacaguilar/Unified-AI-Platform?tag=v0.2.0#4b52700951403aa9b9fe92f6b89151c4b69106cc" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
