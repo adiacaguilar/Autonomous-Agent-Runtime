@@ -1,0 +1,138 @@
+# Architecture — Autonomous Agent Runtime
+
+> Describes the implementation at **v0.1.0**. Sections marked *Planned* are not implemented.
+
+## 1. Purpose and scope
+
+The runtime executes a single agent run: a bounded loop in which a **policy** chooses actions
+and the runtime executes them against a **tool registry**. It deliberately does **not** contain
+model clients, prompt templates, memory stores or multi-agent coordination; those belong to
+callers or to sibling projects.
+
+## 2. System context
+
+```mermaid
+flowchart TB
+    subgraph Host process
+        App[Host application / CLI] --> RT[AgentRuntime]
+        RT --> Pol[Policy implementation]
+        RT --> Reg[ToolRegistry]
+        Reg --> Tools[Tool handlers]
+        RT --> Sink[(EventSink)]
+    end
+    Pol -. planned .-> UAP[Unified-AI-Platform<br/>model router]
+    Sink -. consumed by .-> ASR[AI-Safety-Reliability-Framework<br/>evaluation]
+```
+
+## 3. Components
+
+| Module | Responsibility | Key types |
+|---|---|---|
+| `lifecycle.py` | Finite-state machine; rejects illegal transitions; records timestamped history | `RunState`, `Lifecycle`, `Transition` |
+| `config.py` | Immutable, validated budgets; `AGENT_RUNTIME_*` env loading with unknown-key rejection | `RuntimeConfig` |
+| `tools.py` | Tool registration, name validation, argument validation, failure capture, JSON-schema export | `Tool`, `ToolRegistry`, `ToolResult` |
+| `policy.py` | Action contract (discriminated union), run context, deterministic scripted policy | `CallTool`, `Finish`, `Policy`, `RunContext` |
+| `runtime.py` | The run loop and its invariants | `AgentRuntime`, `RunResult`, `FailureReason`, `CancellationToken` |
+| `events.py` | Event schema and sinks | `Event`, `EventSink`, `InMemorySink`, `JsonlSink` |
+| `logging_config.py` | JSON-lines log formatter | `JsonFormatter`, `configure_logging` |
+| `cli.py` | `agent-runtime demo | tools` | — |
+
+Dependency direction is strictly downward: `cli → runtime → {policy, tools, lifecycle, events, config} → errors`.
+No module imports `cli` or `runtime` except the package root.
+
+## 4. Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> running: start
+    pending --> cancelled: cancel before start
+    running --> succeeded: policy returns Finish
+    running --> failed: budget / tool errors / policy exception
+    running --> cancelled: token set
+    succeeded --> [*]
+    failed --> [*]
+    cancelled --> [*]
+```
+
+## 5. Data flow of one step
+
+```mermaid
+sequenceDiagram
+    participant R as AgentRuntime
+    participant P as Policy
+    participant G as ToolRegistry
+    participant T as Tool handler
+    participant S as EventSink
+    R->>R: check cancel / wall clock / step budget
+    R->>P: decide(RunContext)
+    alt Finish
+        R->>S: agent.finished, run.finished
+    else CallTool
+        R->>S: tool.called (tool, arg_keys)
+        R->>G: invoke(name, raw_args)
+        G->>G: model_validate(raw_args)
+        G->>T: handler(validated)
+        T-->>G: output or exception
+        G-->>R: ToolResult(ok, output|error)
+        R->>S: tool.completed (ok, error)
+        R->>R: append Observation, update error streak
+    end
+```
+
+## 6. Interfaces
+
+**Policy** (structural `Protocol`):
+
+```python
+class Policy(Protocol):
+    def decide(self, context: RunContext) -> CallTool | Finish: ...
+```
+
+**Action wire format** (what an LLM-backed policy should emit; validated with `TypeAdapter(Action)`):
+
+```json
+{"kind": "call_tool", "tool": "add", "args": {"a": 1, "b": 2}}
+{"kind": "finish", "output": "..."}
+```
+
+**Event schema** (one JSON object per line in `JsonlSink`):
+
+```json
+{"run_id": "…", "seq": 0, "elapsed_s": 0.0, "type": "run.started", "payload": {…}}
+```
+
+Event types: `run.started`, `tool.called`, `tool.completed`, `agent.finished`, `run.finished`.
+`seq` is gap-free and starts at 0 per run; `run.finished` is always the last event.
+
+## 7. Invariants (each covered by tests in `tests/unit/test_runtime.py`)
+
+1. ≤ `max_steps` policy decisions per run.
+2. No new step starts after `max_wall_seconds`.
+3. `max_consecutive_tool_errors` consecutive failures end the run; a success resets the streak.
+4. Policy exceptions → `FAILED/policy_error`; never propagated.
+5. Cancellation is observed before every decision.
+6. Exactly one `run.finished` event, and it is last.
+
+## 8. Security boundaries
+
+| Boundary | Trust | Control |
+|---|---|---|
+| Policy output → runtime | **Untrusted** (model-generated) | Discriminated-union parsing; unknown fields rejected |
+| Tool args → handler | **Untrusted** | Per-tool Pydantic model validated before the handler runs |
+| Tool handler → host | **Trusted code, same process** | None. No sandbox; handlers run with full process privileges |
+| Events / logs → storage | May be read by operators | Argument *values* are never logged — only key names |
+| Environment → config | Operator-controlled | Strict validation; typos in variable names are errors |
+
+## 9. Operational considerations
+
+- Determinism: the clock and run-id factory are injectable, which makes every budget path testable without sleeping.
+- Thread safety: one `AgentRuntime` may serve concurrent `run()` calls; per-run state is local. `JsonlSink` serialises writes with a lock (tested with 8 concurrent runs).
+- Observability: JSON logs (`agent_runtime` logger) plus the event stream.
+
+## 10. Known limitations and planned work
+
+- *Planned:* pre-emptive tool timeouts (worker thread/process), process-level tool sandboxing, async loop, run persistence/resume, LLM policy adapter using the Unified-AI-Platform `ChatModel` contract.
+- Synchronous tools can overrun the wall-clock budget by their own duration.
+
+Design decisions are recorded in [`docs/design-decisions/`](docs/design-decisions/).
