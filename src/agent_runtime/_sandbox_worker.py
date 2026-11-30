@@ -44,7 +44,7 @@ def main() -> None:
     try:
         fn = getattr(importlib.import_module(module_name), func_name)
         result = {"ok": True, "output": fn(payload["args"]), "limits_applied": applied}
-    except BaseException as exc:  # noqa: BLE001 - report everything to the parent
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - report tool failures and sys.exit()
         result = {"ok": False, "error": f"{type(exc).__name__}: {exc}", "limits_applied": applied}
     sys.stdout.write(json.dumps(result, default=str))
 

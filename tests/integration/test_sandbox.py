@@ -77,6 +77,7 @@ def test_child_environment_is_minimal(monkeypatch: pytest.MonkeyPatch) -> None:
         ("fail", "SandboxError: ValueError: tool failed on purpose"),
         ("huge", "SandboxError: tool output exceeded 1048576 bytes"),
         ("hard_exit", "SandboxError: sandbox process exited with code 7"),
+        ("calls_exit", "SandboxError: SystemExit: 3"),
     ],
 )
 def test_failures_become_tool_errors(fn: str, expected: str) -> None:

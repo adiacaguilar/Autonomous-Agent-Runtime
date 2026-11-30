@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from typing import Any
 
@@ -43,3 +44,7 @@ def unserialisable(_: dict[str, Any]) -> object:
 
 def hard_exit(_: dict[str, Any]) -> None:
     os._exit(7)
+
+
+def calls_exit(_: dict[str, Any]) -> None:
+    sys.exit(3)
