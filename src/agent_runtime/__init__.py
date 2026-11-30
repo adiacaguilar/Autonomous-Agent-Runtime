@@ -1,5 +1,7 @@
 """Autonomous Agent Runtime: deterministic, budgeted execution of tool-using agents."""
 
+import logging
+
 from agent_runtime.config import RuntimeConfig
 from agent_runtime.errors import (
     AgentRuntimeError,
@@ -22,6 +24,9 @@ from agent_runtime.runtime import AgentRuntime, CancellationToken, FailureReason
 from agent_runtime.tools import Tool, ToolRegistry, ToolResult
 
 __version__ = "0.1.0"
+
+# Library etiquette: emit nothing unless the host application configures logging.
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
     "Action",
