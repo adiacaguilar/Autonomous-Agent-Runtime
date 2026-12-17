@@ -15,6 +15,11 @@ Status legend: ✅ done · 🔜 next · ⏳ later. Items move only when implemen
 ## Phase 3 — Isolation ✅ (v0.3.0)
 - ✅ Out-of-process tool execution with CPU/memory/file limits and kill-on-timeout (true pre-emption)
 
+## Phase 4 — Evidence ✅ (v0.4.0)
+- ✅ Fault-injection benchmark against a reference model, with a mutation check (B1)
+- ✅ Sandbox containment benchmark with real processes (B2); fixed orphaned child processes
+- ✅ Per-step overhead (B3); CI fails if B1/B2 results drift
+
 ## Future (unscheduled)
 - Container/VM isolation for untrusted tools
 - Run persistence and replay from the event log

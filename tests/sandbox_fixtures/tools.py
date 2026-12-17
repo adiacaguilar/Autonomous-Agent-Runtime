@@ -48,3 +48,37 @@ def hard_exit(_: dict[str, Any]) -> None:
 
 def calls_exit(_: dict[str, Any]) -> None:
     sys.exit(3)
+
+
+def spawn_and_hang(args: dict[str, Any]) -> None:
+    """Start a child that writes a marker file after a delay, then never return."""
+    import subprocess  # noqa: PLC0415
+
+    code = (
+        "import pathlib, time; time.sleep(float(__import__('sys').argv[2])); "
+        "pathlib.Path(__import__('sys').argv[1]).write_text('alive')"
+    )
+    subprocess.Popen(
+        [sys.executable, "-c", code, args["marker"], str(args["delay"])],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    while True:
+        time.sleep(0.05)
+
+
+def spawn_and_return(args: dict[str, Any]) -> str:
+    """Start a detached-from-stdout child that writes a marker later, then return at once."""
+    import subprocess  # noqa: PLC0415
+
+    code = (
+        "import pathlib, time; time.sleep(float(__import__('sys').argv[2])); "
+        "pathlib.Path(__import__('sys').argv[1]).write_text('alive')"
+    )
+    subprocess.Popen(
+        [sys.executable, "-c", code, args["marker"], str(args["delay"])],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return "returned"

@@ -1,6 +1,6 @@
 # Architecture — Autonomous Agent Runtime
 
-> Describes the implementation at **v0.3.0**. Sections marked *Planned* are not implemented.
+> Describes the implementation at **v0.4.0**. Sections marked *Planned* are not implemented.
 
 ## 1. Purpose and scope
 
@@ -141,19 +141,20 @@ sequenceDiagram
 Format retries are model calls *within one step*; they do not consume `max_steps`, but they do
 consume wall-clock time, which is still bounded by `max_wall_seconds` between steps.
 
-## 7c. Sandboxed tools (v0.3.0)
+## 7c. Sandboxed tools (v0.3.0; process groups v0.4.0)
 
 ```mermaid
 sequenceDiagram
     participant R as ToolRegistry
     participant H as sandboxed handler
-    participant C as child: python -I -m agent_runtime._sandbox_worker
+    participant C as child: python -I _sandbox_worker.py (run by path)
     R->>H: handler(validated args)
-    H->>C: spawn (minimal env), JSON on stdin
+    H->>C: spawn in a new session (minimal env), JSON on stdin
     C->>C: setrlimit CPU/AS/NOFILE/FSIZE (soft = hard)
     C->>C: import target, call fn(args dict)
     C-->>H: JSON on stdout (size-capped)
-    Note over H,C: wall-clock timeout → process killed → TimeoutError
+    Note over H,C: wall-clock timeout → process group killed → TimeoutError
+    H->>C: on return too: SIGKILL the group (no orphaned children)
     H-->>R: output, or SandboxError / TimeoutError → ToolResult(ok=False)
 ```
 
@@ -167,7 +168,7 @@ with soft = hard the tool can't raise them. See ADR 0003.
 | Policy output → runtime | **Untrusted** (model-generated) | Discriminated-union parsing; unknown fields rejected |
 | Tool args → handler | **Untrusted** | Per-tool Pydantic model validated before the handler runs |
 | Tool handler → host | **Trusted code, same process** | Optional `timeout_s` (caller stops waiting; the thread is daemonised). No sandbox; handlers run with full process privileges |
-| Sandboxed tool → host | Untrusted *resource* behaviour | Separate process; rlimits; kill at wall-clock limit; minimal env (no inherited secrets); size-capped JSON output. **No** filesystem, network or syscall isolation |
+| Sandboxed tool → host | Untrusted *resource* behaviour | Separate process in its own process group; rlimits; group kill at wall-clock limit and on return; minimal env (no inherited secrets); size-capped JSON output. **No** filesystem, network or syscall isolation; a `setsid` child escapes the group kill (measured, benchmarks/B2) |
 | Tool results → model | **Untrusted** (may contain injected instructions) | Fenced in `<tool_result>` and labelled untrusted in the prompt; truncated. This reduces but does not prevent indirect prompt injection; budgets limit the blast radius |
 | Events / logs → storage | May be read by operators | Argument *values* are never logged — only key names |
 | Environment → config | Operator-controlled | Strict validation; typos in variable names are errors |
