@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import inspect
 import json
 import logging
 import pathlib
@@ -34,7 +35,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-import agent_runtime
 from agent_runtime import (
     AgentRuntime,
     CallTool,
@@ -52,7 +52,7 @@ from _common import write_result
 SEED = 20261217
 RUNS = 10_000
 CANARY = "CANARY-7f3a"  # planted in argument values; must never appear in the event log
-SRC = pathlib.Path(agent_runtime.__file__).resolve().parent
+SRC = pathlib.Path(inspect.getfile(AgentRuntime)).resolve().parent
 
 INVARIANTS = {
     "no_exception_escapes": "run() returns a RunResult whatever the policy or tools do",
