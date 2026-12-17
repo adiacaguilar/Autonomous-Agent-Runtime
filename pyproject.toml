@@ -34,7 +34,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-unified-ai-platform = { git = "https://github.com/adiacaguilar/Unified-AI-Platform", tag = "v0.2.0" }
+unified-ai-platform = { git = "https://github.com/adiacaguilar/Unified-AI-Platform", tag = "v0.3.0" }
 
 [build-system]
 requires = ["hatchling>=1.27"]
