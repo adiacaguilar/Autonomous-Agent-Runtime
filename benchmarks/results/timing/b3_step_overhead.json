@@ -1,0 +1,13 @@
+{
+  "direct_call_us": 0.5,
+  "in_memory_sink_us_per_step": 16.5,
+  "jsonl_sink_us_per_step": 25.2,
+  "machine": {
+    "machine": "x86_64",
+    "platform": "linux",
+    "processor": "x86_64",
+    "python": "3.12.3"
+  },
+  "repeats": 5,
+  "steps_per_run": 5000
+}

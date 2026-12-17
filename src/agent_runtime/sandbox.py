@@ -4,20 +4,26 @@ Compared with in-process tools (and ``timeout_s``, which only stops *waiting*), 
 tool:
 
 * is **pre-empted**: the process is killed when the wall-clock timeout expires;
+* runs in its own session (process group). The whole group is killed when the tool returns
+  or times out, so processes the tool started do not outlive it;
 * runs under kernel resource limits set in the child (CPU seconds, address space, open
   files, file size). Soft and hard limits are both set, so the tool cannot raise them;
 * gets a minimal environment (no inherited secrets) and runs Python in isolated mode (``-I``);
 * can only communicate through a size-capped JSON result on stdout.
 
 It is *not* a security sandbox against hostile native code: there is no filesystem, network
-or syscall isolation. Use containers or a VM for that (see ROADMAP). Requires POSIX.
+or syscall isolation, and a process that deliberately leaves the group (``setsid``) escapes
+the group kill. Use containers or a VM for that (see ROADMAP). Requires POSIX.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import pathlib
 import re
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -28,6 +34,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from agent_runtime.errors import AgentRuntimeError
 
 _TARGET = re.compile(r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$")
+# The worker is run by file path, not as ``-m agent_runtime._sandbox_worker``: importing the
+# package would import pydantic in every child, roughly 6x the cost of the call itself.
+# ``runpy.run_path`` on a file does not add its directory to ``sys.path``.
+_WORKER = str(pathlib.Path(__file__).with_name("_sandbox_worker.py"))
+_BOOTSTRAP = "import runpy, sys; runpy.run_path(sys.argv[1], run_name='__main__')"
 
 
 class SandboxError(AgentRuntimeError):
@@ -68,23 +79,29 @@ def sandboxed(
             "python_path": list(python_path),
         }
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONHASHSEED": "0"}
+        proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+            [sys.executable, "-I", "-c", _BOOTSTRAP, _WORKER],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            start_new_session=True,
+        )
         try:
-            proc = subprocess.run(
-                [sys.executable, "-I", "-m", "agent_runtime._sandbox_worker"],
-                input=json.dumps(payload).encode(),
-                capture_output=True,
-                timeout=lim.wall_seconds,
-                env=env,
-                check=False,
-            )
+            stdout, _ = proc.communicate(json.dumps(payload).encode(), timeout=lim.wall_seconds)
         except subprocess.TimeoutExpired as exc:
+            _kill_group(proc.pid)
+            proc.communicate()  # reap; pipes close once the group is dead
             raise TimeoutError(f"sandboxed tool killed after {lim.wall_seconds}s") from exc
+        finally:
+            # Kill anything the tool left running in its group, even after a normal return.
+            _kill_group(proc.pid)
         if proc.returncode != 0:
             raise SandboxError(f"sandbox process exited with {_describe(proc.returncode)}")
-        if len(proc.stdout) > lim.max_output_bytes:
+        if len(stdout) > lim.max_output_bytes:
             raise SandboxError(f"tool output exceeded {lim.max_output_bytes} bytes")
         try:
-            result = json.loads(proc.stdout)
+            result = json.loads(stdout)
         except json.JSONDecodeError as exc:
             raise SandboxError("sandbox produced invalid output") from exc
         if not result.get("ok"):
@@ -94,10 +111,14 @@ def sandboxed(
     return handler
 
 
+def _kill_group(pgid: int) -> None:
+    """SIGKILL every process in the tool's process group; a no-op once the group is gone."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pgid, signal.SIGKILL)
+
+
 def _describe(code: int) -> str:
     if code < 0:
-        import signal  # noqa: PLC0415
-
         try:
             return f"signal {signal.Signals(-code).name}"
         except ValueError:

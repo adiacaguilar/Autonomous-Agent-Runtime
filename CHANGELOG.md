@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). SemVer; pre-1.0 minor versions may break APIs.
 
+## [0.4.0] - 2026-12-17
+### Added
+- `benchmarks/`: B1 differential fault injection (10,000 runs, 10 invariants, 11 mutants),
+  B2 sandbox containment (11 misbehaviours, real processes), B3 per-step overhead. Results are
+  committed and CI fails if B1/B2 drift.
+- Terminal demo (`demo/demo.sh`, `demo/demo.cast`, `demo/demo.svg`).
+### Fixed
+- Sandboxed tools: processes started by a tool no longer outlive it. The tool runs in its own
+  process group, which is killed on timeout and after the tool returns. Found by B2.
+### Changed
+- Sandboxed tools: the worker runs by file path instead of `-m agent_runtime._sandbox_worker`,
+  so the child no longer imports pydantic. Round trip p50 162 ms → 32 ms (B2).
+
 ## [0.3.0] - 2026-11-30
 ### Added
 - `agent_runtime.sandbox`: `sandboxed`, `SandboxLimits`, `SandboxError`.

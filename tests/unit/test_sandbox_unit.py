@@ -1,7 +1,9 @@
 import io
 import json
+import os
 import pathlib
 import resource
+import signal
 import subprocess
 from typing import Any
 
@@ -9,30 +11,82 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from agent_runtime import _sandbox_worker
-from agent_runtime.sandbox import SandboxError, SandboxLimits, _describe, sandboxed
+from agent_runtime.sandbox import SandboxError, SandboxLimits, _describe, _kill_group, sandboxed
 
 
 class Empty(BaseModel):
     pass
 
 
-def fake_run(stdout: bytes, code: int = 0):  # type: ignore[no-untyped-def]
-    def run(*_: Any, **__: Any) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.CompletedProcess([], code, stdout=stdout, stderr=b"")
+class FakePopen:
+    """Stands in for the child process; unit tests never spawn one."""
 
-    return run
+    pid = 424242
+
+    def __init__(self, stdout: bytes, code: int = 0, *, hang: bool = False) -> None:
+        self._stdout, self.returncode, self._hang = stdout, code, hang
+        self.communicate_calls = 0
+
+    def __call__(self, *_: Any, **kwargs: Any) -> "FakePopen":
+        assert kwargs["start_new_session"] is True  # the group kill depends on it
+        return self
+
+    def communicate(self, _input: bytes | None = None, timeout: float | None = None) -> Any:
+        self.communicate_calls += 1
+        if self._hang and self.communicate_calls == 1:
+            raise subprocess.TimeoutExpired("python", timeout or 0)
+        return self._stdout, b""
 
 
-def test_invalid_json_from_child(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(subprocess, "run", fake_run(b"not json"))
+@pytest.fixture
+def killed(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "killpg", lambda pgid, sig: calls.append((pgid, sig)))
+    return calls
+
+
+def test_invalid_json_from_child(
+    monkeypatch: pytest.MonkeyPatch, killed: list[tuple[int, int]]
+) -> None:
+    monkeypatch.setattr(subprocess, "Popen", FakePopen(b"not json"))
     with pytest.raises(SandboxError, match="invalid output"):
         sandboxed("m:f")(Empty())
 
 
-def test_error_without_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(subprocess, "run", fake_run(json.dumps({"ok": False}).encode()))
+def test_error_without_message(
+    monkeypatch: pytest.MonkeyPatch, killed: list[tuple[int, int]]
+) -> None:
+    monkeypatch.setattr(subprocess, "Popen", FakePopen(json.dumps({"ok": False}).encode()))
     with pytest.raises(SandboxError, match="unknown error"):
         sandboxed("m:f")(Empty())
+
+
+def test_group_is_killed_after_a_normal_return(
+    monkeypatch: pytest.MonkeyPatch, killed: list[tuple[int, int]]
+) -> None:
+    out = json.dumps({"ok": True, "output": 1}).encode()
+    monkeypatch.setattr(subprocess, "Popen", FakePopen(out))
+    assert sandboxed("m:f")(Empty()) == 1
+    assert killed == [(FakePopen.pid, signal.SIGKILL)]
+
+
+def test_group_is_killed_on_timeout(
+    monkeypatch: pytest.MonkeyPatch, killed: list[tuple[int, int]]
+) -> None:
+    proc = FakePopen(b"", hang=True)
+    monkeypatch.setattr(subprocess, "Popen", proc)
+    with pytest.raises(TimeoutError, match=r"killed after 0\.1s"):
+        sandboxed("m:f", SandboxLimits(wall_seconds=0.1))(Empty())
+    assert (FakePopen.pid, signal.SIGKILL) in killed
+    assert proc.communicate_calls == 2  # the killed child is reaped
+
+
+def test_kill_group_tolerates_a_vanished_group(monkeypatch: pytest.MonkeyPatch) -> None:
+    def gone(*_: Any) -> None:
+        raise ProcessLookupError
+
+    monkeypatch.setattr(os, "killpg", gone)
+    _kill_group(1)  # no exception
 
 
 def test_describe_exit_codes() -> None:

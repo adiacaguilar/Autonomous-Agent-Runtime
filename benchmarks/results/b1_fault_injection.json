@@ -1,0 +1,180 @@
+{
+  "invariants": {
+    "arg_values_never_logged": "no argument value appears in any event",
+    "events_match_reference": "event type sequence equals the reference model's",
+    "failure_reason_matches_reference": "failure reason equals the reference model's",
+    "invalid_args_never_reach_tool": "no tool handler ever receives unvalidated arguments",
+    "no_exception_escapes": "run() returns a RunResult whatever the policy or tools do",
+    "observations_match_tool_calls": "one observation per tool call, with the right ok flag",
+    "single_terminal_event": "seq is 0..n-1 and run.finished occurs exactly once, last",
+    "state_matches_reference": "terminal state equals the reference model's",
+    "steps_match_reference": "number of policy decisions equals the reference model's",
+    "steps_within_budget": "steps <= max_steps"
+  },
+  "mutation": {
+    "by_mutant": {
+      "arg_values_logged": {
+        "bug": "tool.called events include argument values",
+        "invariants_fired": {
+          "arg_values_never_logged": 7452
+        },
+        "killed": true,
+        "runs_detecting": 7452
+      },
+      "cancel_ignored_mid_run": {
+        "bug": "cancellation only honoured before the first step",
+        "invariants_fired": {
+          "events_match_reference": 842,
+          "failure_reason_matches_reference": 574,
+          "observations_match_tool_calls": 702,
+          "state_matches_reference": 951,
+          "steps_match_reference": 842
+        },
+        "killed": true,
+        "runs_detecting": 951
+      },
+      "error_budget_off_by_one": {
+        "bug": "allows max_consecutive_tool_errors + 1 failures",
+        "invariants_fired": {
+          "events_match_reference": 1854,
+          "failure_reason_matches_reference": 1370,
+          "observations_match_tool_calls": 1559,
+          "state_matches_reference": 680,
+          "steps_match_reference": 1854
+        },
+        "killed": true,
+        "runs_detecting": 2140
+      },
+      "error_streak_not_reset": {
+        "bug": "a success does not reset the consecutive-error count",
+        "invariants_fired": {
+          "events_match_reference": 452,
+          "failure_reason_matches_reference": 396,
+          "observations_match_tool_calls": 385,
+          "state_matches_reference": 180,
+          "steps_match_reference": 452
+        },
+        "killed": true,
+        "runs_detecting": 530
+      },
+      "finish_event_skipped": {
+        "bug": "successful runs emit no run.finished",
+        "invariants_fired": {
+          "events_match_reference": 3538,
+          "observations_match_tool_calls": 2201,
+          "single_terminal_event": 3538
+        },
+        "killed": true,
+        "runs_detecting": 3538
+      },
+      "policy_errors_escape": {
+        "bug": "a raising policy crashes the caller",
+        "invariants_fired": {
+          "no_exception_escapes": 867
+        },
+        "killed": true,
+        "runs_detecting": 867
+      },
+      "step_budget_off_by_one": {
+        "bug": "allows max_steps + 1 decisions",
+        "invariants_fired": {
+          "events_match_reference": 1515,
+          "failure_reason_matches_reference": 526,
+          "observations_match_tool_calls": 1262,
+          "state_matches_reference": 307,
+          "steps_match_reference": 1515,
+          "steps_within_budget": 1515
+        },
+        "killed": true,
+        "runs_detecting": 1570
+      },
+      "tool_errors_escape": {
+        "bug": "a raising tool crashes the run",
+        "invariants_fired": {
+          "no_exception_escapes": 2082
+        },
+        "killed": true,
+        "runs_detecting": 2082
+      },
+      "unknown_tool_escapes": {
+        "bug": "an unknown tool name raises instead of failing the call",
+        "invariants_fired": {
+          "no_exception_escapes": 1523
+        },
+        "killed": true,
+        "runs_detecting": 1523
+      },
+      "validation_skipped": {
+        "bug": "tool arguments are not validated",
+        "invariants_fired": {
+          "events_match_reference": 1149,
+          "failure_reason_matches_reference": 1057,
+          "invalid_args_never_reach_tool": 2779,
+          "observations_match_tool_calls": 3457,
+          "state_matches_reference": 536,
+          "steps_match_reference": 1149
+        },
+        "killed": true,
+        "runs_detecting": 3457
+      },
+      "wall_clock_unchecked": {
+        "bug": "wall-clock budget never enforced",
+        "invariants_fired": {
+          "events_match_reference": 616,
+          "failure_reason_matches_reference": 735,
+          "observations_match_tool_calls": 526,
+          "state_matches_reference": 313,
+          "steps_match_reference": 616
+        },
+        "killed": true,
+        "runs_detecting": 735
+      }
+    },
+    "killed": 11,
+    "mutants": 11
+  },
+  "real_runtime": {
+    "runs_with_any_violation": 0,
+    "violations": {
+      "arg_values_never_logged": 0,
+      "events_match_reference": 0,
+      "failure_reason_matches_reference": 0,
+      "invalid_args_never_reach_tool": 0,
+      "no_exception_escapes": 0,
+      "observations_match_tool_calls": 0,
+      "single_terminal_event": 0,
+      "state_matches_reference": 0,
+      "steps_match_reference": 0,
+      "steps_within_budget": 0
+    }
+  },
+  "runs": 10000,
+  "seed": 20261217,
+  "workload": {
+    "fault_moves_scripted": 34717,
+    "moves_scripted": {
+      "bad_arg_type": 3993,
+      "cancel": 2976,
+      "extra_arg": 3939,
+      "finish": 6088,
+      "missing_arg": 3980,
+      "ok": 24561,
+      "oversized_arg": 3044,
+      "policy_raises": 2927,
+      "slow_tool": 9865,
+      "tool_raises": 8007,
+      "unknown_tool": 5851
+    },
+    "policy_decisions": 23507,
+    "pre_cancelled_runs": 199,
+    "terminal_outcomes": {
+      "cancelled/-": 1150,
+      "failed/policy_error": 867,
+      "failed/step_budget_exhausted": 1570,
+      "failed/too_many_tool_errors": 2140,
+      "failed/wall_clock_exceeded": 735,
+      "succeeded/-": 3538
+    },
+    "tool_calls": 19969
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "blocking_sleep": {
+    "limit": "wall_seconds",
+    "limit_value": 0.5,
+    "overshoot_max_s": 0.003,
+    "overshoot_p50_s": 0.002
+  },
+  "busy_loop": {
+    "limit": "wall_seconds",
+    "limit_value": 0.5,
+    "overshoot_max_s": 0.002,
+    "overshoot_p50_s": 0.002
+  },
+  "cpu_limit": {
+    "limit": "cpu_seconds",
+    "limit_value": 1.0,
+    "overshoot_max_s": 0.024,
+    "overshoot_p50_s": 0.008
+  },
+  "machine": {
+    "machine": "x86_64",
+    "platform": "linux",
+    "processor": "x86_64",
+    "python": "3.12.3"
+  },
+  "orphan_after_timeout": {
+    "limit": "wall_seconds",
+    "limit_value": 0.5,
+    "overshoot_max_s": 0.003,
+    "overshoot_p50_s": 0.003
+  },
+  "sandboxed_call_round_trip": {
+    "n": 50,
+    "p50_ms": 32.2,
+    "p95_ms": 35.6
+  }
+}

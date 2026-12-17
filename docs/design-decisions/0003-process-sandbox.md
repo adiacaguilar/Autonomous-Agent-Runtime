@@ -22,3 +22,10 @@ callable, so nothing executable crosses the process boundary.
 ## Consequences
 True pre-emption and resource containment, at roughly one interpreter start per call (tens of ms).
 macOS does not enforce `RLIMIT_AS`, so the memory-limit test runs on Linux CI only.
+
+## Amendment (v0.4.0, 2026-12-17)
+Benchmark B2 showed that killing the child left the tool's own children running (0/10 contained),
+and that each call spent ~140 ms importing pydantic via the package `__init__`. The child now starts
+in a new session and the parent SIGKILLs the whole process group on timeout and after a normal
+return; the stdlib-only worker is run by file path (p50 round trip 162 ms → 32 ms). A process that
+calls `setsid` itself still escapes; containing it needs cgroups or a container.

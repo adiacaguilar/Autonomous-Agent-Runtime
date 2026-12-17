@@ -99,3 +99,19 @@ def test_agent_run_survives_a_runaway_sandboxed_tool() -> None:
     result = AgentRuntime(reg).run(policy, "t")
     assert result.observations[0].error == "TimeoutError: sandboxed tool killed after 0.5s"
     assert result.steps == 3  # agent continued after the killed tool and finished
+
+
+class Spawn(BaseModel):
+    marker: str
+    delay: float
+
+
+@pytest.mark.parametrize(("fn", "wall"), [("spawn_and_hang", 0.5), ("spawn_and_return", 5.0)])
+def test_child_processes_do_not_outlive_the_tool(
+    fn: str, wall: float, tmp_path: pathlib.Path
+) -> None:
+    marker = tmp_path / "marker"
+    reg = tool("spawn", fn, Spawn, wall_seconds=wall)
+    reg.invoke("spawn", {"marker": str(marker), "delay": 1.0})
+    time.sleep(2.0)
+    assert not marker.exists(), "a process started by the tool survived the tool"

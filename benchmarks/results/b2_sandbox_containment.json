@@ -1,0 +1,194 @@
+{
+  "cases": {
+    "blocking_sleep": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "TimeoutError: sandboxed tool killed after 0.5s"
+      ],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 0.5
+      },
+      "misbehaviour": "sleeps for an hour, killed at the 0.5 s wall-clock limit",
+      "trials": 10
+    },
+    "busy_loop": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "TimeoutError: sandboxed tool killed after 0.5s"
+      ],
+      "limits": {
+        "cpu_seconds": null,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 0.5
+      },
+      "misbehaviour": "infinite CPU loop, killed at the 0.5 s wall-clock limit",
+      "trials": 10
+    },
+    "cpu_limit": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "SandboxError: sandbox process exited with signal"
+      ],
+      "limits": {
+        "cpu_seconds": 1,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 30.0
+      },
+      "misbehaviour": "infinite CPU loop under a 1 CPU-second rlimit",
+      "trials": 10
+    },
+    "disk_fill": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "SandboxError: OSError: [Errno 27] File too large"
+      ],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "writes 50 MiB under a 1 MiB file-size limit",
+      "trials": 10
+    },
+    "fd_exhaustion": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "SandboxError: OSError: [Errno 24] Too many open files: '/dev/null'"
+      ],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "opens 10,000 files under a 64-descriptor limit",
+      "trials": 10
+    },
+    "memory_bomb": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "SandboxError: MemoryError: "
+      ],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 268435456,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "allocates 2 GiB under a 256 MiB address-space limit",
+      "trials": 10
+    },
+    "orphan_after_return": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "starts a background child, then returns normally",
+      "trials": 10
+    },
+    "orphan_after_timeout": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "TimeoutError: sandboxed tool killed after 0.5s"
+      ],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 0.5
+      },
+      "misbehaviour": "starts a child, then hangs until killed",
+      "trials": 10
+    },
+    "oversized_output": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [
+        "SandboxError: tool output exceeded 1048576 bytes"
+      ],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "returns 3 MB against a 1 MiB output cap",
+      "trials": 10
+    },
+    "secret_in_env": {
+      "contained": 10,
+      "expected_contained": true,
+      "host_errors_seen": [],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "reads the environment; the host has BENCH_FAKE_API_KEY set",
+      "trials": 10
+    },
+    "setsid_escape": {
+      "contained": 0,
+      "expected_contained": false,
+      "host_errors_seen": [],
+      "limits": {
+        "cpu_seconds": 5,
+        "file_size_bytes": 10485760,
+        "max_output_bytes": 1048576,
+        "memory_bytes": 536870912,
+        "open_files": 64,
+        "wall_seconds": 10.0
+      },
+      "misbehaviour": "starts a child in a new session (setsid), then returns",
+      "trials": 10
+    }
+  },
+  "summary": {
+    "cases": 11,
+    "expected_gaps": [
+      "setsid_escape"
+    ],
+    "fully_contained": 10,
+    "unexpected": []
+  },
+  "trials_per_case": 10
+}

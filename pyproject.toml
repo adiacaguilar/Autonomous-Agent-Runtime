@@ -1,6 +1,6 @@
 [project]
 name = "autonomous-agent-runtime"
-version = "0.3.0"
+version = "0.4.0"
 description = "Deterministic, budgeted execution runtime for tool-using AI agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -61,12 +61,13 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S311", "S603", "PLR2004", "ARG"]
 "examples/**" = ["T201"]
+"benchmarks/**" = ["T201", "S101", "S105", "S311", "S603", "PLR2004", "ARG"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
-files = ["src", "tests", "examples"]
+files = ["src", "tests", "examples", "benchmarks"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

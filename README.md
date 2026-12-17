@@ -7,9 +7,34 @@
 agent system that must be correct regardless of how smart the model is: lifecycle, budgets,
 tool-argument validation, failure containment, cancellation and an auditable event trail.
 
-> **Status: pre-alpha (v0.3.0).** The execution kernel, an LLM-backed policy, per-tool timeouts and
-> out-of-process sandboxed tools with kernel resource limits are implemented and tested. The LLM policy
-> was verified live with a local model through Unified-AI-Platform. See [Implementation status](#implementation-status).
+> **Status: pre-alpha (v0.4.0).** The execution kernel, an LLM-backed policy, per-tool timeouts and
+> out-of-process sandboxed tools with kernel resource limits are implemented, tested and measured
+> (below). The LLM policy was verified live with a local model through Unified-AI-Platform. See
+> [Implementation status](#implementation-status).
+
+![Terminal demo: budgets, a killed runaway tool, fault injection and sandbox containment](demo/demo.svg)
+
+## Measured results
+
+Scripts, method and raw output are in [`benchmarks/`](benchmarks/). CI re-runs B1 and B2 on every
+pull request and fails if the committed results change.
+
+- **0 invariant violations in 10,000 fault-injected runs** (23,507 policy decisions, 34,717
+  injected faults), each checked against an independent reference model on ten invariants:
+  budgets, failure containment, cancellation, exactly one terminal event, no unvalidated
+  arguments reaching a tool, no argument values in the log.
+- **The check can actually fail: it catches 11 of 11 deliberately broken runtimes** (off-by-one
+  budgets, ignored cancellation, skipped validation, leaked argument values, escaping
+  exceptions).
+- **The sandbox contains 10 of 11 misbehaviours, 10/10 trials each.** That covers busy loops,
+  hour-long sleeps, a 2 GiB allocation under a 256 MiB limit, disk fill, descriptor exhaustion,
+  oversized output, secret environment variables and orphaned child processes. Runaway tools are
+  killed within 3 ms of the wall-clock limit. **The one gap is measured, not hidden:** a child
+  that calls `setsid` escapes the process-group kill (0/10). Use a container for hostile code.
+- **Measuring found two real defects, both fixed in v0.4.0.** On v0.3.0, children of a killed
+  tool kept running (0/10 contained). A sandboxed call also cost 162 ms because the child
+  imported pydantic. It now costs 32 ms (p50).
+- **Kernel overhead is 16–25 µs per step**, far below 0.1% of a single LLM call.
 
 ## The engineering problem
 
@@ -52,7 +77,8 @@ its output is untrusted, so the loop around it must guarantee properties the mod
 | LLM-backed policy (`LLMPolicy`) | ✅ Implemented, tested, verified live (see below) |
 | Unified-AI-Platform integration | ✅ Implemented; cross-repo contract test against a real `Router` |
 | Per-tool timeouts (caller stops waiting) | ✅ Implemented, tested |
-| Out-of-process sandboxed tools (kill on timeout, rlimits) | ✅ Implemented, tested with real processes (memory limit on Linux) |
+| Out-of-process sandboxed tools (kill on timeout, rlimits, process-group kill) | ✅ Implemented, tested, measured (B2: 10/11 misbehaviours contained, 1 documented gap) |
+| Runtime guarantees under fault injection | ✅ Measured (B1: 0 violations / 10,000 runs; 11/11 mutants caught) |
 | Async run loop, persistence & resume | ⏳ Planned |
 
 ## Architecture
@@ -129,11 +155,13 @@ assert result.succeeded and result.output == 4
 ```text
 step 1: word_stats -> {'words': 8, 'unique': 7}
 step 2: runaway -> TimeoutError: sandboxed tool killed after 1.0s
-state=succeeded in 1.1s; runaway tool killed, run continued
+state=succeeded in 1.0s; runaway tool killed, run continued
 ```
 
 The sandbox is a *resource* boundary, not a security boundary against hostile native code: there is
-no filesystem, network or syscall isolation. Use containers or VMs for untrusted code.
+no filesystem, network or syscall isolation, and a child process that calls `setsid` escapes the
+process-group kill (measured in [B2](benchmarks/README.md#b2-does-the-process-sandbox-contain-misbehaving-tools)).
+Use containers or VMs for untrusted code.
 
 ### A real LLM agent
 
@@ -158,6 +186,7 @@ This is a single run on one model, shown to demonstrate the integration. It is n
 ```bash
 uv run pytest --cov            # unit + integration + e2e, branch coverage (CI gate: 90%)
 uv run pytest tests/unit       # fast, isolated
+uv run python benchmarks/b1_fault_injection.py   # fault injection + mutation check
 ```
 
 Tests cover budget enforcement, failure containment, cancellation races at step boundaries,
@@ -167,7 +196,8 @@ concurrent JSONL writers, rejection of malformed actions/arguments, and the CLI 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). All gates run in CI on Python 3.12 and 3.13:
 `ruff format --check`, `ruff check`, `mypy --strict`, `pytest --cov`, wheel build + smoke test,
-`pip-audit`, dependency review and CodeQL.
+benchmark reproduction (B1/B2 must match the committed results), `pip-audit`, dependency review
+and CodeQL.
 
 ## Roadmap
 
@@ -176,7 +206,10 @@ See [ROADMAP.md](ROADMAP.md).
 ## Known limitations
 
 - Without `timeout_s`, a slow tool can overrun the wall-clock budget by its own duration. With it, the runtime stops waiting, but the tool's thread keeps running in the background (Python can't kill threads).
-- In-process tools run with the runtime's privileges. Sandboxed tools add resource limits and pre-emption, but no filesystem or network isolation. POSIX only, and macOS does not enforce the memory limit.
+- In-process tools run with the runtime's privileges. Sandboxed tools add resource limits, pre-emption and a process-group kill, but no filesystem or network isolation, and a process that leaves the group (`setsid`) survives. POSIX only, and macOS does not enforce the memory limit.
+- Sandboxed output over `max_output_bytes` is rejected, but it is read into host memory first.
+- Error messages from tools and policies are logged as they are. A tool that puts argument values in its exception text will put them in the event log.
+- The fault-injection evidence (B1) uses a reference model and mutants written by the runtime's author; it shares that author's blind spots.
 - No persistence: a run cannot be resumed after process exit.
 - `LLMPolicy` re-sends the full history each step (no summarisation), so long runs grow the prompt linearly.
 
